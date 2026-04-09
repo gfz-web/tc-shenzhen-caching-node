@@ -1,0 +1,69 @@
+# =============================================================================
+# 上传 API + 静态图片 — Nginx 示例
+# 用法：
+#   1. 全局替换 YOUR_UPLOAD_API_DOMAIN（与证书、PUBLIC_BASE_URL 一致）
+#   2. sudo cp nginx-upload.conf.example /etc/nginx/sites-available/upload-api
+#   3. sudo ln -s /etc/nginx/sites-available/upload-api /etc/nginx/sites-enabled/
+#   4. sudo nginx -t && sudo systemctl reload nginx
+#
+# HTTPS 证书（Let's Encrypt 示例）：
+#   sudo apt install certbot python3-certbot-nginx
+#   sudo certbot --nginx -d YOUR_UPLOAD_API_DOMAIN
+# certbot 会自动改 server 块里的 ssl_certificate；下面路径为手工申请时的常见位置。
+# =============================================================================
+
+# HTTP：可只用于跳转 HTTPS；若 certbot 未跑过，可先注释掉 443 段，只留 80 测反代
+server {
+    listen 80;
+    listen [::]:80;
+    server_name YOUR_UPLOAD_API_DOMAIN;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name YOUR_UPLOAD_API_DOMAIN;
+
+    ssl_certificate     /etc/letsencrypt/live/YOUR_UPLOAD_API_DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/YOUR_UPLOAD_API_DOMAIN/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    # 若文件不存在会报错；可先注释，或执行：sudo openssl dhparam -out /etc/letsencrypt/ssl-dhparams.pem 2048
+    # ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    client_max_body_size 12m;
+
+    # POST /upload → Node（与 nuxt uploadEndpoint: https://YOUR_UPLOAD_API_DOMAIN/upload 一致）
+    location /upload {
+        proxy_pass http://127.0.0.1:3008;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    # 与 Node 返回的 URL 路径一致：/uploads/xxx.jpg
+    location /uploads/ {
+        alias /var/www/uploads/;
+        add_header Cache-Control "public, max-age=86400";
+        access_log off;
+    }
+
+    location /health {
+        proxy_pass http://127.0.0.1:3008;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

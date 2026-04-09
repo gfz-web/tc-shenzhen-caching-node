@@ -1,7 +1,7 @@
 /**
  * 打卡图片上传服务 — 与 app/utils/fileUpload.ts 约定一致：
  * POST /upload  JSON { image: base64, filename }
- * 成功 { code: 200, message, data: "完整可访问 URL" }
+ * 成功 { code: 200, message, data: "完整可访问 URL" }（文件落在 uploads/images/）
  */
 import express from 'express'
 import fs from 'fs/promises'
@@ -12,6 +12,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const PORT = Number(process.env.PORT) || 3008
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads')
+/** POST /upload 写入的图片目录（相对 UPLOAD_DIR） */
+const IMAGES_DIR = path.join(UPLOAD_DIR, 'images')
 /** 生产务必设置，例如 https://api.example.com（无尾斜杠）。不设则用请求头推断（适合经 Nginx 反代） */
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '')
 /** 浏览器前端来源，多个用逗号分隔；* 表示 Allow-Origin: * */
@@ -66,7 +68,7 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '12mb' }))
 
-app.use('/uploads', express.static(UPLOAD_DIR, { fallthrough: false }))
+app.use('/uploads', express.static(IMAGES_DIR, { fallthrough: false }))
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true })
@@ -108,8 +110,8 @@ app.post('/upload', async (req, res) => {
       })
     }
 
-    await fs.mkdir(UPLOAD_DIR, { recursive: true })
-    const dest = path.join(UPLOAD_DIR, safeName)
+    await fs.mkdir(IMAGES_DIR, { recursive: true })
+    const dest = path.join(IMAGES_DIR, safeName)
     await fs.writeFile(dest, buf)
 
     const base = publicBaseUrl(req)
@@ -132,5 +134,5 @@ app.use((_req, res) => {
 })
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[upload] http://0.0.0.0:${PORT}  UPLOAD_DIR=${UPLOAD_DIR}`)
+  console.log(`[upload] http://0.0.0.0:${PORT}  IMAGES_DIR=${IMAGES_DIR}`)
 })
